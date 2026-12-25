@@ -39,3 +39,19 @@ markov.mecab.commandOptions = '-d /usr/local/lib/mecab/dic/mecab-ipadic-neologd/
 For more information, please see my source code.
 
 There are Japanese jsdoc in the code.
+
+## Development
+
+Use the latest patch release of Node.js 22, 24, or 26.
+
+```sh
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm pack
+```
+
+The unit tests supply their own tokenization, so they run without the MeCab
+executable. The library and the `test.js` example still require MeCab.
+TypeScript checks the JavaScript and its JSDoc without emitting files.

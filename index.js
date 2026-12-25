@@ -1,9 +1,13 @@
 const MeCab = require('mecab-node')
+
+/** @typedef {Record<string, number>} TripletCounts */
+/** @typedef {[string, string, string] | [null, null, string]} Triplet */
+
 /**
  * @class MarkovJa
  * @classdesc マルコフ連鎖を日本語で行うためのクラスです。
  * @prop {MeCab} mecab MeCab のインスタンスです。
- * @prop {Object} rootTriplet 単語の接続の羅列。
+ * @prop {TripletCounts} rootTriplet 単語の接続の羅列。
  */
 class MarkovJa {
   static get BEGIN () {
@@ -19,12 +23,13 @@ class MarkovJa {
    */
   constructor () {
     this.mecab = new MeCab()
+    /** @type {TripletCounts} */
     this.rootTriplet = {}
   }
 
   /**
    * 与えられたデータベースを読み込みます。
-   * @param {object} data データベース。
+   * @param {string} data JSON 形式のデータベース。
    */
   loadDatabase (data) {
     try {
@@ -59,14 +64,14 @@ class MarkovJa {
     for (const array of arr) {
       if (array.length < 3) continue
       for (let i = 0; i < array.length - 2; i++) {
-        const triplet = array.slice(i, i + 3)
+        const triplet = array.slice(i, i + 3).join(',')
         if (!this.rootTriplet[triplet]) {
           this.rootTriplet[triplet] = 1
         } else {
           this.rootTriplet[triplet]++
         }
       }
-      let triplet = [MarkovJa.BEGIN, array[0], array[1]]
+      let triplet = [MarkovJa.BEGIN, array[0], array[1]].join(',')
       if (!this.rootTriplet[triplet]) {
         this.rootTriplet[triplet] = 1
       } else {
@@ -77,7 +82,7 @@ class MarkovJa {
         array[array.length - 2],
         array[array.length - 1],
         MarkovJa.END
-      ]
+      ].join(',')
       if (!this.rootTriplet[triplet]) {
         this.rootTriplet[triplet] = 1
       } else {
@@ -110,10 +115,9 @@ class MarkovJa {
    * マルコフ連鎖で文を生成します。
    */
   generateSentence () {
-    const morphemes = []
     const firstTriplet = this.getFirstTriplet()
-    morphemes.push(firstTriplet[1])
-    morphemes.push(firstTriplet[2])
+    if (firstTriplet[1] === null) return ''
+    const morphemes = [firstTriplet[1], firstTriplet[2]]
 
     while (morphemes[morphemes.length - 1] !== MarkovJa.END) {
       const prefix1 = morphemes[morphemes.length - 2]
@@ -129,6 +133,7 @@ class MarkovJa {
    * 次に繋がる文章の要素を取得します。
    * @param {string} prefix1 単語
    * @param {string} prefix2 prefix1の次に繋がる単語
+   * @returns {Triplet}
    */
   getTriplet (prefix1, prefix2) {
     const prefixes = [prefix1, prefix2]
@@ -167,7 +172,8 @@ class MarkovJa {
   /**
    * 与えられたチェーン(単語の繋がりの配列)から、確率的に一つだけ単語の繋がりを抽出します。
    * このとき、各要素が選ばれる確率は、学習データで頻度が高く出たものがより高いです。
-   * @param {Array<string>} chains 各要素の先頭が全て同じ単語であり、続く要素は繋がっている単語。
+   * @param {TripletCounts[]} chains 同じ単語から始まる単語の繋がりとその出現回数。
+   * @returns {TripletCounts | undefined}
    */
   getProbableTriplet (chains) {
     const probability = []
@@ -184,6 +190,7 @@ class MarkovJa {
 
   /**
    * 文頭にふさわしい単語の繋がりをランダムに抽出します。(see getProbableTriplet)
+   * @returns {Triplet}
    */
   getFirstTriplet () {
     const prefixes = [MarkovJa.BEGIN]
@@ -194,8 +201,7 @@ class MarkovJa {
     }
 
     const triplets = Object.keys(triplet)[0].split(',')
-    const res = [triplets[0], triplets[1], triplets[2]]
-    return res
+    return [triplets[0], triplets[1], triplets[2]]
   }
 
   /**

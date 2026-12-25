@@ -1,4 +1,4 @@
-name: Compile
+name: CI
 
 on:
   push:
@@ -6,20 +6,28 @@ on:
       - master
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
+    name: Node.js ${{ matrix.node-version }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24, 26]
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v3
+      - uses: actions/setup-node@v7
         with:
-          node-version: 16
-          cache: 'npm'
-      
-      - name: Install dependencies
-        run: npm install
+          node-version: ${{ matrix.node-version }}
+          cache: npm
 
-      - name: Run lint
-        run: npm run lint
+      - run: npm ci --strict-peer-deps
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm pack
