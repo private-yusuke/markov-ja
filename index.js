@@ -3,6 +3,32 @@ const MeCab = require('mecab-node')
 /** @typedef {Record<string, number>} TripletCounts */
 /** @typedef {[string, string, string] | [null, null, string]} Triplet */
 
+/** @param {string[]} tokens */
+function encodeTriplet (tokens) {
+  return tokens.some(token => token.includes(',')) ? JSON.stringify(tokens) : tokens.join(',')
+}
+
+/**
+ * Legacy keys have exactly two commas. JSON keys also contain a comma in a token.
+ * @param {string} key
+ * @returns {string[]}
+ */
+function decodeTriplet (key) {
+  const parts = key.split(',')
+  if (parts.length === 3) return parts
+  if (!key.startsWith('[')) return []
+
+  try {
+    const tokens = JSON.parse(key)
+    if (Array.isArray(tokens) && tokens.length === 3 && tokens.every(token => typeof token === 'string')) {
+      return tokens
+    }
+  } catch {
+    // An old key with extra unescaped commas cannot be split reliably.
+  }
+  return []
+}
+
 /**
  * @class MarkovJa
  * @classdesc マルコフ連鎖を日本語で行うためのクラスです。
@@ -33,7 +59,10 @@ class MarkovJa {
    */
   loadDatabase (data) {
     try {
-      this.rootTriplet = JSON.parse(data)
+      const counts = JSON.parse(data)
+      const valid = counts !== null && typeof counts === 'object' && !Array.isArray(counts) &&
+        Object.values(counts).every(count => Number.isFinite(count) && count > 0)
+      this.rootTriplet = valid ? counts : {}
     } catch (e) {
       this.rootTriplet = {}
     }
@@ -64,25 +93,25 @@ class MarkovJa {
     for (const array of arr) {
       if (array.length < 3) continue
       for (let i = 0; i < array.length - 2; i++) {
-        const triplet = array.slice(i, i + 3).join(',')
+        const triplet = encodeTriplet(array.slice(i, i + 3))
         if (!this.rootTriplet[triplet]) {
           this.rootTriplet[triplet] = 1
         } else {
           this.rootTriplet[triplet]++
         }
       }
-      let triplet = [MarkovJa.BEGIN, array[0], array[1]].join(',')
+      let triplet = encodeTriplet([MarkovJa.BEGIN, array[0], array[1]])
       if (!this.rootTriplet[triplet]) {
         this.rootTriplet[triplet] = 1
       } else {
         this.rootTriplet[triplet] += 1
       }
 
-      triplet = [
+      triplet = encodeTriplet([
         array[array.length - 2],
         array[array.length - 1],
         MarkovJa.END
-      ].join(',')
+      ])
       if (!this.rootTriplet[triplet]) {
         this.rootTriplet[triplet] = 1
       } else {
@@ -142,7 +171,7 @@ class MarkovJa {
     if (!tmp) {
       return [null, null, MarkovJa.END]
     }
-    const triplet = Object.keys(tmp)[0].split(',')
+    const triplet = decodeTriplet(Object.keys(tmp)[0])
     return [triplet[0], triplet[1], triplet[2]]
   }
 
@@ -154,13 +183,13 @@ class MarkovJa {
     const res = []
     if (prefixes.length === 1) {
       for (const kelem of Object.keys(this.rootTriplet)) {
-        if (kelem.split(',')[0] === prefixes[0]) {
+        if (decodeTriplet(kelem)[0] === prefixes[0]) {
           res.push({ [kelem]: this.rootTriplet[kelem] })
         }
       }
     } else if (prefixes.length === 2) {
       for (const kelem of Object.keys(this.rootTriplet)) {
-        const spl = kelem.split(',')
+        const spl = decodeTriplet(kelem)
         if (spl[0] === prefixes[0] && spl[1] === prefixes[1]) {
           res.push({ [kelem]: this.rootTriplet[kelem] })
         }
@@ -200,7 +229,7 @@ class MarkovJa {
       return [null, null, MarkovJa.END]
     }
 
-    const triplets = Object.keys(triplet)[0].split(',')
+    const triplets = decodeTriplet(Object.keys(triplet)[0])
     return [triplets[0], triplets[1], triplets[2]]
   }
 
@@ -216,7 +245,7 @@ class MarkovJa {
           return
         }
         for (const kelem of Object.keys(this.rootTriplet)) {
-          const spl = kelem.split(',')
+          const spl = decodeTriplet(kelem)
           if (spl.indexOf(morpheme) >= 0) {
             delete this.rootTriplet[kelem]
           }

@@ -40,6 +40,17 @@ For more information, please see my source code.
 
 There are Japanese jsdoc in the code.
 
+## Saved databases
+
+Triplets without commas keep their existing comma-separated keys. If a token
+contains a comma, its triplet is stored as a JSON array string so token
+boundaries survive export and reload. Older keys with ambiguous, unescaped
+commas are skipped during generation. Relearn those sentences from the
+original text to recover them.
+
+`loadDatabase` resets the model to an empty object if the input is invalid
+JSON, is not an object of counts, or contains a non-positive or non-finite count.
+
 ## Development
 
 Use the latest patch release of Node.js 22, 24, or 26.
