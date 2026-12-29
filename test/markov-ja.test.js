@@ -41,6 +41,55 @@ test('databases round-trip using the existing comma-separated keys', () => {
   assert.equal(markov.exportDatabase(), '{}')
 })
 
+test('a comma token survives learning, generation, export and removal', () => {
+  const markov = new MarkovJa()
+  markov.mecab.wakachiSync = () => [['1', ',', '000', '円']]
+  markov.learn('1,000円')
+  const copy = new MarkovJa()
+  copy.loadDatabase(markov.exportDatabase())
+
+  assert.deepEqual(copy.getFirstTriplet(), [MarkovJa.BEGIN, '1', ','])
+  assert.deepEqual(copy.getTriplet('1', ','), ['1', ',', '000'])
+  assert.equal(copy.generateSentence(), '1,000円')
+
+  copy.mecab.wakachiSync = () => [[',']]
+  copy.removeTriplets(',')
+  assert.deepEqual(copy.rootTriplet, { '000,円,__END_OF_SENTENCE__': 1 })
+})
+
+test('commas inside different tokens do not merge distinct triplets', () => {
+  const markov = new MarkovJa()
+  const first = ['a,b', 'c', 'd']
+  const second = ['a', 'b,c', 'd']
+  markov.makeTriplet([first, second, first])
+
+  assert.deepEqual(markov.getTriplet('a,b', 'c'), first)
+  assert.deepEqual(markov.getTriplet('a', 'b,c'), second)
+  assert.deepEqual(Object.values(markov.getChainFromDB(['a,b', 'c'])[0]), [2])
+  assert.deepEqual(markov.getTriplet('b,c', 'd'), ['b,c', 'd', MarkovJa.END])
+})
+
+test('ambiguous legacy keys do not interfere with valid chains', () => {
+  const markov = new MarkovJa()
+  const data = '{"1,,,000":1,"1,日,目":2}'
+  markov.loadDatabase(data)
+  assert.deepEqual(markov.getChainFromDB(['1']), [{ '1,日,目': 2 }])
+  assert.equal(markov.exportDatabase(), data)
+})
+
+test('loadDatabase resets the model for invalid objects or counts', () => {
+  const markov = new MarkovJa()
+  for (const data of [
+    'null', '[]', '123', 'true', '"text"', '{"a,b,c":null}', '{"a,b,c":"2"}',
+    '{"a,b,c":0}', '{"a,b,c":-1}', '{"a,b,c":1e400}', '{"a,b,c":1,"d,e,f":false}'
+  ]) {
+    markov.makeTriplet([['a', 'b', 'c']])
+    markov.loadDatabase(data)
+    assert.deepEqual(markov.rootTriplet, {}, data)
+    assert.equal(markov.generateSentence(), '')
+  }
+})
+
 test('selection weights matching continuations by their observed counts', t => {
   const markov = new MarkovJa()
   markov.makeTriplet([['猫', 'が', '寝る'], ['猫', 'が', '寝る'], ['猫', 'が', '鳴く'], ['犬', 'が', '吠える']])
